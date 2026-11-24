@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="stylesheet" href="m4style.css">
+
+        <script src="https://code.jquery.com/jquery-3.7.1.js"
+        integrity="sha256-eKhayi8LEQwp4NKxN+CfCh+3qOVUtJn3QNZ0TciWLP4="
+        crossorigin="anonymous"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/mustache.js/4.2.0/mustache.js"></script>
+    </head>
+
+    <body>
+        <!--Body layout: Header, search function, pagination controls, search results, book collection-->
+        <header>
+            <h1>Miletone 4: Book Search</h1>
+        </header>
+        <form id="search-form">
+            <input type="text" id="search-input" placeholder="Search for a book..." required>
+            <button id="search-btn" type="submit">Search</button>
+        </form>
+
+        <!--Different views-->
+        <div class="view-pick">
+            <button id="gridButton">Grid</button>
+            <button id="listButton">List</button>
+        </div>
+        
+        <!--Left side-->
+        <div class="panel">
+            <h2>Results</h2>
+            <div id="searchResult" role="status"></div>
+            <ul id="results" class="book-list"></ul>
+            <div id="pagination" class="pagination"></div>
+        </div>
+
+        <!--Right side-->
+
+        <!--Bottom Panel-->
+
+        <div class="panel">
+            <h2>Book Collection</h2>
+            <div id="collection">
+                <button type="button" id="collection-btn">View Collection</button>
+                <ul id="collection-list" class="book-list"></ul>
+            </div>
+        </div>
+
+        <!--Used help from bing.com, Claude, and apijquery.com for script-->
+
+        <script id="book_template" type="text/html">
+            {{#books}}
+                <li class="book" data-key="{{key}}">
+                    <h3>{{title}}</h3>
+                    {{#coverUrl}}
+                        <img src="{{coverUrl}}" alt="Cover of {{title}}">
+                    {{/coverUrl}}
+                    {{^coverUrl}}
+                        <p class="no-cover">Cover unavailable</p>
+                    {{/coverUrl}}
+                    <p>Author: {{author}}</p>
+                    <p>First published: {{year}}</p>
+                    <p>Subjects: {{subjects}}</p>
+                    <p>Work ID: {{workId}}</p>
+                </li>
+                {{/books}}
+        </script>
+
+        <script id="details_template" type="text/html">
+            <h3>{{title}}</h3>
+            {{#coverUrl}}
+                <img src="{{coverUrl}}" alt="Cover of {{title}}">
+            {{/coverUrl}}
+            {{^coverUrl}}
+                <p class="no-cover">Cover unavailable</p>
+            {{/coverUrl}}
+            <p>First published: {{year}}</p>
+            <p>Subjects: {{subjects}}</p>
+            <p><a href="{{url}}" target="_blank" rel="noopener">View on Open Library</a></p>
+            <div class="description" data-key="{{key}}">Loading description...</div>
+        </script>
+
+        <script id="collection_template" type="text/html">
+            {{#books}}
+                <li class="collection-book">
+                    <h3>{{title}}</h3>
+                    {{#coverUrl}}
+                        <img src="{{coverUrl}}" alt="Cover of {{title}}">
+                    {{/coverUrl}}
+                    {{^coverUrl}}
+                        <p class="no-cover">Cover unavailable</p>
+                    {{/coverUrl}}
+                    <p>Author: {{author}}</p>
+                    <p>First published: {{year}}</p>
+                </li>
+            {{/books}}
+        </script>
+
+        <div class="panel">
+            <h2>Book Details</h2>
+            <div id="bookdetails">
+                <p>Choose book for details.</p>
+                <div id="book-description"></div>
+            </div>
+        </div>
+
+        <script>
+            const SEARCH_BASE = 'https://openlibrary.org/search.json';
+            const FIELDS = 'title,key,author_name,cover_i,subject,first_publish_year';
+
+            let searchCount = 0;
+
+            $(document).ready(function () {
+                $('#search-form').on('submit', function (event) {
+                    event.preventDefault();
+                    const query = $('#search-input').val().trim();
+                    if (query) {
+                        searchBooks(query);
+                    }
+                });
+            });
+
+            //Pagination
+            var pageSize = 10;
+                //limit to number of results
+            var maxResults = 50;
+            var maxPages = maxResults / pageSize;
+            var user_query = "";
+
+            function searchBooks(query, page) {
+                user_query = query;
+                const thisSearch = ++searchCount;
+                const url = `${SEARCH_BASE}?q=${encodeURIComponent(user_query)}&limit=${maxResults}&fields=${FIELDS}`;
+
+                $.getJSON(url)
+                    .done(function (data) {
+
+                        if (thisSearch !== searchCount) return;
+
+                        if (data.docs.length === 0) {
+                            $('#searchResult').text(`No results for "${user_query}".`);
+                            $('#results').empty();
+                            $('#pagination').empty();
+                            return;
+                        }
+
+                        allDocs = data.docs;
+                        currentPage = 1;
+                        showPage();
+                })
+
+            
+            $('#gridButton').on('click', function () {
+                $('#results').removeClass('list').addClass('grid');
+                $(this).addClass('active-view');
+                $('#listButton').removeClass('active-view');
+            });
+
+            $('#listButton').on('click', function () {
+                $('#results').removeClass('grid').addClass('list');
+                $(this).addClass('active-view');
+                $('#gridButton').removeClass('active-view');
+            });
+
+            //displayBooks function added after Nov. 2nd due date
+
+            const template = $('#book_template').html();
+            Mustache.parse(template);
+
+            function viewBook(book) {
+                return {
+                    title: book.title,
+                    key: book.key,
+                    workId: book.key.replace('/works/', ''),
+                    author: book.author_name ? book.author_name.join(', ') : 'Author unknown',
+                    year: book.first_publish_year || 'Year unavailable',
+                    coverUrl: book.cover_i
+                        ? `https://covers.openlibrary.org/b/id/${book.cover_i}-M.jpg`
+                        : null,
+                    subjects: book.subject
+                        ? book.subject.slice(0, 10).join(', ')
+                        : 'Subjects unavailable',
+                    url: 'https://openlibrary.org' + book.key
+                };
+            }
+
+            function displayBooks(docs) {
+                const html = Mustache.render(template, { books: docs.map(viewBook) });
+                $('#results').html(html);
+
+            }
+
+            let allDocs = [], currentPage = 1;
+        
+
+            function showPage() {
+                const start = (currentPage - 1) * pageSize;
+                const end = Math.min(start + pageSize, allDocs.length);
+
+                displayBooks(allDocs.slice(start, end));
+                $('#searchResult').text(
+                    `Showing ${start + 1}-${end} of ${allDocs.length} results for "${userQuery}"`
+                );
+                renderPagination();
+            }
+
+            $('#pagination').on('click', 'button', function () {
+                currentPage = Number($(this).attr('data-page'));
+                showPage();
+            });
+
+            $('#results').on('click', '.book', function () {
+                const key = $(this).data('key');
+                const book = allDocs.find(b => b.key === key);
+                $('#bookdetails').html(Mustache.render(detailsTemplate, bookDetails(book)));
+            });
+
+            function renderPagination() {
+                const pageCount = Math.ceil(allDocs.length / pageSize);
+                const $pagination = $('#pagination').empty();
+
+                for (let i = 1; i <= pageCount; i++) {
+                    $('<buttom></button>')
+                        .text(i)
+                        .attr('data-page', i)
+                        .toggleClass('active', i === currentPage)
+                        .appendTo($pagination);
+                }
+            }
+
+                
+            function loadDescription(workKey, $target) {
+                $.getJSON('https://openlibrary.org' + workKey + '.json')
+                .done(function (work) {
+                    let desc = work.description;
+
+                    if (desc && typeof desc === 'object') {
+                        desc = desc.value;
+                    }
+
+                    $target.text(desc || 'Description unavailable');
+                })
+                .fail(function () {
+                    $target.text('Description unavailable');
+                });
+            }
+
+            function bookDetails(book) {
+
+
+                    return {
+                    title: book.title,
+                    key: book.key,
+                    workId: book.key.replace('/works/', ''),
+                    year: book.first_publish_year || 'Year unavailable',
+                    coverUrl: book.cover_i
+                        ? `https://covers.openlibrary.org/b/id/${book.cover_i}-M.jpg`
+                        : null,
+                    subjects: book.subject
+                        ? book.subject.slice(0, 10).join(', ')
+                        : 'Subjects unavailable',
+                    url: 'https://openlibrary.org' + book.key
+                };
+            }
+
+        
+                const container = document.getElementById("books");
+                container.innerHTML = "Loading...";
+
+        function sub_books() {
+            const url = 'https://openlibrary.org/subjects/history.json?limit=10';
+                $.getJSON(url).done(function (data) {
+                const books = data.works.map(function (w) {
+                    return {
+                        title: w.title,
+                        key: w.key,
+                        author: w.authors && w.authors.length ? w.authors[0].name : 'Author unknown',
+                        year: w.first_publish_year || 'Year unavailable',
+                        coverUrl: w.cover_id ? `https://covers.openlibrary.org/b/id/${w.cover_id}-M.jpg` : null
+                    };
+                });
+                $('#collection-list').html(Mustache.render(collectionTemplate, { books: books }));
+            });
+        }
+        $('#collection-btn').on('click', sub_books);
+        
+
+        </script>
+
+    </body>
+</html>
