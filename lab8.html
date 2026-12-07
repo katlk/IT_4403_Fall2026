@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <script src="https://code.jquery.com/jquery-3.7.1.js"
+        integrity="sha256-eKhayi8LEQwp4NKxN+CfCh+3qOVUtJn3QNZ0TciWLP4="
+        crossorigin="anonymous">
+    </script>
+    <link rel="stylesheet" href="./style.css" />
+    </head>
+  <body>
+      <h1>Lab 8</h1>
+    
+      <div class="container">
+        <div class="box one">1</div>
+        <div class="box two">2</div>
+        <div class="box three">3</div>
+        <div class="box four">4</div>
+        <div class="box five">5</div>
+        <div class="box six">6</div>
+      </div>
+
+      <form id="search-form">
+      <input type="text" id="search-input" placeholder="Search for a book..." required>
+      <button id="search-btn" type="submit">Search</button>
+      </form>
+        <div class="panel">
+          <h2>Results</h2>
+          <div id="searchResult" role="status"></div>
+          <ul id="results" class="book-list"></ul>
+          <div id="pagination" class="pagination"></div>
+        </div>
+  
+    <script>
+      const SEARCH_BASE = 'https://openlibrary.org/search.json';
+      const FIELDS = 'title,key,author_name,cover_i,subject,first_publish_year';
+      const page_size = 10;
+      const max_results = 50;
+
+      let searchCount = 0;
+      let allDocs = [];
+      let currentPage = 1;
+      let userQuery = '';
+
+      $(document).ready(function() {
+        $('#search-form').on('submit', function (event) {
+          event.preventDefault();
+          const query = $('#search-input').val().trim();
+          if (query) {
+            searchBooks(query);
+          }
+        });
+
+        $('#pagination').on('click', 'button', function () {
+        if ($(this).prop('disabled')) return;
+        currentPage = Number($(this).data('page'));
+        showPage();
+      });
+    });
+
+
+      function searchBooks(query, page) {
+        user_query = query;
+        const thisSearch = ++searchCount;
+        const url = `${SEARCH_BASE}?q=${encodeURIComponent(query)}&limit=10&fields=${FIELDS}`;
+
+        $.getJSON(url)
+          .done(function (data) {
+            if (thisSearch !== searchCount) return;
+
+            allDocs = data.docs.slice(0, max_results);
+            currentPage = 1;
+
+            if (allDocs.length === 0) {
+              $("#searchResult").text("No results for \"" + query + "\".");
+              $('#results').empty();
+              $('#pagination').empty();
+              return;
+            }
+            showPage();
+
+          })
+          .fail(function () {
+            if (thisSearch !== searchCount) return;
+            $('#searchResult').text('Search failed. Please try again.');
+          });
+      }
+
+      function showPage() {
+        const start = (currentPage - 1) * page_size;
+        const end = Math.min(start + page_size, allDocs.length);
+      }
+
+
+
+
+        function displayBooks(docs) {
+          const $results = $('#results').empty();
+
+            $.each(docs, function (i, book) {
+            $results.append(buildBookCard(book));
+                
+          });
+          
+        }
+
+            // Used bing.com for help.
+        const selection = Array.from({length: 50 }, (_, i) => `Selection ${i + 1}`);
+        const selectionsPerPage = 10;
+
+        function displaySelections(page) {
+            const start = (page - 1) * selectionsPerPage;
+            const end = start + selectionsPerPage;
+            document.getElementById("results").innerHTML = selection.slice(start, end).map(i => `<p>${i}</p>`).join("");
+        }
+
+        function setupPagination() {
+            const pageCount = Math.ceil(selection.length / selectionsPerPage);
+            const pagination = document.getElementById("pagination");
+            pagination.innerHTML = "";
+
+            for (let i = 1; 1 <= pageCount; i++) {
+                const btn = document.createElement("button");
+                btn.innerText = i;
+                btn.classList.toggle("active", i === currentPage);
+                btn.addEventListener("click", () => {
+                    currentPage = i;
+                    displayItems(currentPage);
+                    setupPagination();
+                });
+                pagination.appendChild(btn);
+       
+            }
+        }
+
+        displayItems(currentPage);
+        setupPagination();
+
+
+
+                 //Creating book cards
+
+                function buildBookCard(book) {
+                    const workId = book.key.replace('/works/', '');
+                    const year = book.first_publish_year || 'Year unavailable';
+                    const bookUrl = 'https://openlibrary.org' + book.key;
+
+                    const $card = $('<article class="book"></article>');
+
+                    $card.append($('<h2></h2>').text(`${book.title} (${year})`));
+
+                    if (book.cover_i) {
+                        $card.append($('<img>', {
+                            src: `https://covers.openlibrary.org/b/id/${book.cover_i}-M.jpg`,
+                            alt: `Cover of ${book.title}`
+                        }));
+                    } else {
+                        $card.append($('<p class="no-cover"></p>').text('Cover unavailable'));
+                    }
+
+                    $card.append($('<p></p>').text('Work ID: ' + workId));
+
+                    // Up to 10 subjects, when available
+                    const subjects = book.subject
+                        ? book.subject.slice(0, 10).join(', ')
+                        : 'Subjects unavailable';
+                    $card.append($('<p></p>').text('Subjects: ' + subjects));
+
+                    // Description
+                    const $desc = $('<p class="description"></p>').text('Loading description...');
+                    $card.append($desc);
+                    loadDescription(book.key, $desc);
+
+                    // Open Library page
+                    $card.append(
+                        $('<a></a>', { href: bookUrl, target: '_blank', rel: 'noopener' })
+                            .text('View on Open Library')
+                    );
+
+                    return $card;
+                    }
+
+
+                $(document).on("click", "#dynamicButton", function selectedBooks(docs) {
+                    $("#details").click(function() {
+                        const $details = $('#details').empty();
+
+                        $.each(docs, function (i, book) {
+                        $details.append(buildBookCard(book));
+                    });
+
+                    });
+
+                }
+     
+                );
+                
+
+                function loadDescription(workKey, $target) {
+                    $.getJSON('https://openlibrary.org' + workKey + '.json')
+                    .done(function (work) {
+                        let desc = work.description;
+
+                        if (desc && typeof desc === 'object') {
+                            desc = desc.value;
+                        }
+
+                        $target.text(desc || 'Description unavailable');
+                    })
+                    .fail(function () {
+                        $target.text('Description unavailable');
+                    });
+                }
+
+
+    </script>
+
+  </body>
+  
+</html>
